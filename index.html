@@ -82,6 +82,23 @@ canvas.addEventListener('pointermove',e=>{if(mode!=='walk'||locked||!lookDrag||l
 canvas.addEventListener('pointerup',e=>{if(lookDrag?.id===e.pointerId&&lookDrag.travel<12&&near())use();lookDrag=null;});canvas.addEventListener('pointercancel',()=>lookDrag=null);document.addEventListener('pointerlockchange',()=>locked=document.pointerLockElement===canvas);document.addEventListener('mousemove',e=>{if(locked&&mode==='walk')look(e.movementX,e.movementY);});
 const stick=$('stick');function setJoy(e){let r=stick.getBoundingClientRect(),x=(e.clientX-r.left-r.width/2)/34,y=(e.clientY-r.top-r.height/2)/34,m=Math.hypot(x,y);if(m>1){x/=m;y/=m;}joy=[x,y];$('knob').style.transform=`translate(${x*31}px,${y*31}px)`;}stick.addEventListener('pointerdown',e=>{stickId=e.pointerId;stick.setPointerCapture(e.pointerId);setJoy(e);});stick.addEventListener('pointermove',e=>{if(stickId===e.pointerId)setJoy(e);});function stopJoy(e){if(stickId===e.pointerId){stickId=null;joy=[0,0];$('knob').style.transform='';}}stick.addEventListener('pointerup',stopJoy);stick.addEventListener('pointercancel',stopJoy);$('touchUse').onclick=use;$('back').onclick=exit;
 input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
-form.addEventListener('submit',e=>{e.preventDefault();const answer=input.value.trim();if(!answer){status.textContent='Введи ответ.';return;}if(new TextEncoder().encode(answer).length>4096){status.textContent='Ответ слишком длинный (лимит 4096 байт).';return;}if(!isTelegram){status.textContent='Тест: текст принят локально, не отправлен.';try{localStorage.setItem('terminal_test_answer',answer);}catch{}return;}try{send.disabled=true;tg.sendData(answer);status.textContent='Передача ответа…';setTimeout(()=>{send.disabled=false;status.textContent='Если окно не закрылось, запусти игру через кнопку клавиатуры бота.';},2500);}catch(err){send.disabled=false;status.textContent='Не удалось отправить. Открой игру кнопкой клавиатуры бота.';}});
+form.addEventListener('submit',async e=>{
+ e.preventDefault(); if(send.disabled)return;
+ const answer=input.value.trim();
+ if(!answer){status.textContent='Введи ответ.';return;}
+ if(new TextEncoder().encode(answer).length>4096){status.textContent='Ответ слишком длинный.';return;}
+ if(!isTelegram&&!tg?.initData){status.textContent='Тест: ответ не отправлен.';return;}
+ if(!tg?.initData){status.textContent='Открой игру через меню White Room.';return;}
+ send.disabled=true;status.textContent='Передача ответа…';
+ try{
+   const r=await fetch('https://white-room-bot.molodkinevgen.workers.dev/answer',{
+     method:'POST',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({answer,initData:tg.initData})
+   });
+   const result=await r.json();
+   if(!r.ok||!result.ok){throw new Error(result.error||'Ошибка сервера');}
+   status.textContent='Ответ доставлен.';input.readOnly=true;send.textContent='[ ДОСТАВЛЕНО ]';
+ }catch(err){send.disabled=false;status.textContent='Не отправлено: '+(err.message==='Failed to fetch'?'нет связи с сервером':err.message);}
+});
 })();
 </script></body></html>
